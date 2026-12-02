@@ -32,6 +32,17 @@
     <meta name="twitter:description" content="Sistema de gestión para comercios argentinos. Probalo 7 días gratis, sin tarjeta." />
     <meta name="twitter:image" content="https://www.milocal.com.ar/milocal-logo.png" />
 
+    <!-- PIXEL DE META (los PageView los manda src/medicion.js en cada cambio de página) -->
+    <script>
+    !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+    n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}
+    (window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+    fbq.disablePushState = true; // la app avisa los cambios de página (src/medicion.js)
+    fbq('init','1666055125161793');
+    </script>
+
     <!-- ICONOS -->
     <link rel="icon" type="image/png" href="/milocal-icon.png" />
     <link rel="apple-touch-icon" href="/milocal-icon.png" />
