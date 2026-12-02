@@ -231,6 +231,7 @@ const dbToConfig = n => ({
   paymentFailedAt: n.payment_failed_at || null,
   subscriptionStartedAt: n.subscription_started_at || null,
   accesoManualHasta: n.acceso_manual_hasta || null,
+  avisoBloqueo: n.aviso_bloqueo || null,
   pagoManual: !!n.pago_manual,
   onboardingCompleto: n.onboarding_completo !== false,
   onboardingIntegraciones: n.onboarding_integraciones || null,
@@ -9791,6 +9792,16 @@ function AccesoBloqueadoScreen({ config, onSuscribir, onLogout, sucursales = [],
              "No pudimos procesar tu último cobro y ya pasó el período de gracia de 3 días. Actualizá tu método de pago para reactivar tu cuenta."}
           </p>
 
+          {config?.avisoBloqueo && (
+            <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 10, padding: "14px 16px", marginBottom: 22, textAlign: "left", fontSize: 14.5, color: "#991b1b", lineHeight: 1.5, fontWeight: 600 }}>
+              {config.avisoBloqueo}
+              <a href={`https://wa.me/${WHATSAPP_SOPORTE}?text=${encodeURIComponent("Hola, quiero regularizar el pago de MiLocal.")}`} target="_blank" rel="noreferrer"
+                 style={{ display: "block", marginTop: 8, color: "#991b1b", fontWeight: 700, textDecoration: "underline" }}>
+                Escribinos por WhatsApp para regularizarlo
+              </a>
+            </div>
+          )}
+
           <div style={{ background: C.bgSoft, borderRadius: 10, padding: "16px 18px", marginBottom: 22, textAlign: "left" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 9 }}>
               <span style={{ fontSize: 13, color: C.mut }}>Plan</span>
@@ -10384,7 +10395,7 @@ export default function App() {
       try {
         const { data, error } = await _sb
           .from("negocios")
-          .select("subscription_status, trial_ends_at, next_billing_date, mp_preapproval_id, payment_failed_at, subscription_started_at, pago_manual, acceso_manual_hasta")
+          .select("subscription_status, trial_ends_at, next_billing_date, mp_preapproval_id, payment_failed_at, subscription_started_at, pago_manual, acceso_manual_hasta, aviso_bloqueo")
           .eq("id", sb._negocioId)
           .maybeSingle();
         if (error || !data) return;
@@ -10398,6 +10409,7 @@ export default function App() {
           subscriptionStartedAt: data.subscription_started_at || null,
           pagoManual: !!data.pago_manual,
           accesoManualHasta: data.acceso_manual_hasta || null,
+          avisoBloqueo: data.aviso_bloqueo || null,
         }));
       } catch (e) { console.error("Error revisando suscripción:", e); }
     };
