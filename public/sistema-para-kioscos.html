@@ -101,18 +101,42 @@
   footer{border-top:1px solid var(--borde);padding:34px 0;color:var(--gris);font-size:14px;text-align:center}
   footer a{color:var(--gris)}
 </style>
+
+<!-- PIXEL DE META + medición (misma lógica que src/medicion.js) -->
+<script>
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}
+(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','1666055125161793');
+(function(){
+  try {
+    var p=new URLSearchParams(location.search),o={},campos=['utm_source','utm_medium','utm_campaign','utm_term','utm_content','fbclid'];
+    campos.forEach(function(k){var v=p.get(k);if(v)o[k]=v.slice(0,300);});
+    if(Object.keys(o).length){o.landing=location.pathname;o.visto_at=new Date().toISOString();if(o.fbclid)o.fbc='fb.1.'+Date.now()+'.'+o.fbclid;localStorage.setItem('ml_origen',JSON.stringify(o));}
+  } catch(e){}
+  fbq('track','PageView');
+  fbq('track','ViewContent',{content_name:location.pathname});
+  document.addEventListener('click',function(e){
+    var el=e.target.closest&&e.target.closest('a,button'); if(!el) return;
+    if(/wa\.me|api\.whatsapp\.com/.test(el.href||'')) fbq('track','Contact',{method:'whatsapp',page:location.pathname});
+    else if(/empezar gratis|empezar ahora|crear mi cuenta gratis|prob[aá].*gratis|probar 7 d[ií]as/i.test(el.textContent||'')) fbq('trackCustom','EmpezarGratis',{page:location.pathname});
+  },true);
+})();
+</script>
 </head>
 <body>
 
 <header><div class="wrap nav">
   <a class="brand" href="/"><img src="/milocal-icon.png" alt="MiLocal"><span>MiLocal</span></a>
-  <a class="btn" href="/login">Probar gratis</a>
+  <a class="btn" href="/login?modo=registro">Probar gratis</a>
 </div></header>
 
 <div class="hero"><div class="wrap">
   <h1>Sistema para kioscos y maxikioscos</h1>
   <p class="lead">Software para kioscos en Argentina: vendé rápido con lector de código de barras, controlá stock, cerrá caja y mirá tus ganancias.</p>
-  <a class="btn btn-lg" href="/login">Empezar gratis</a>
+  <a class="btn btn-lg" href="/login?modo=registro">Empezar gratis</a>
   <p class="mini">7 días de prueba · Sin tarjeta · Sin instalar nada</p>
 </div></div>
 
@@ -144,7 +168,7 @@
   <div class="price">
     <div class="n">$30.000</div>
     <div class="p">por mes · todas las funciones incluidas</div>
-    <a class="btn btn-lg" href="/login">Probar 7 días gratis</a>
+    <a class="btn btn-lg" href="/login?modo=registro">Probar 7 días gratis</a>
     <p class="mini">Sin tarjeta. Si no te sirve, no pagás nada.</p>
   </div>
 </div></section>
@@ -165,7 +189,7 @@
   <div class="cta">
     <h2>Empezá a ordenar tu negocio hoy</h2>
     <p>Cargá tus productos, vendé y mirá tus números desde el celular.</p>
-    <a class="btn btn-lg" href="/login">Crear mi cuenta gratis</a>
+    <a class="btn btn-lg" href="/login?modo=registro">Crear mi cuenta gratis</a>
   </div>
 </div></section>
 
