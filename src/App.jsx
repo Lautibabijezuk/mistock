@@ -4,6 +4,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import { ShoppingCart, LayoutDashboard, Package, Clock, TrendingUp, DollarSign, FileText, Settings, BarChart2, Pencil, Trash2, Search, Plus, X, AlertTriangle, RefreshCw, User, Tag, Receipt, Truck, Store, CheckCircle2, AlertCircle, Download, Upload, ChevronRight, Lock, Unlock, ShoppingBag, ClipboardList, Flame, Snowflake, Timer, LogOut, Mail, Eye, EyeOff, ScanLine, Camera, Menu, MoreVertical, Calculator, Target, Gift, Copy, Share2 } from "lucide-react";
 import * as XLSX from "xlsx";
 import QRCode from "qrcode";
+import { registrarAlta, track } from "./medicion.js";
 
 // ═══════════════════════════════════════════════════════════
 // SUPABASE CLIENT
@@ -33,7 +34,9 @@ const sb = {
     if (data.session) {
       // IMPORTANTE: la sesión ya está activa automáticamente por supabase-js
       // NO llamar a setSession aquí (rompe el auto-refresh del token)
-      await this._crearNegocioInicial(data.user.id, nombreNegocio);
+      const neg = await this._crearNegocioInicial(data.user.id, nombreNegocio);
+      // Medición: cuenta nueva creada (StartTrial). Si el mail ya existía, Supabase no devuelve sesión y no llega acá.
+      await registrarAlta({ supabase: _sb, funcUrl: `${SB_URL}/functions/v1`, negocioId: neg.id, userId: data.user.id, accessToken: data.session.access_token });
     }
     return data;
   },
@@ -7389,7 +7392,7 @@ function OnboardingScreen({ onDone, initialNombre = "" }) {
 const WHATSAPP_NUMERO = "5492954587394"; // ← WhatsApp real de MiLocal
 const PRECIO_MENSUAL = "30.000"; // ← precio de la mensualidad en ARS
 
-function LandingPage({ onIngresar }) {
+function LandingPage({ onIngresar, onEmpezar }) {
   const [faqOpen, setFaqOpen] = useState(null);
 
   const C = {
@@ -7450,7 +7453,7 @@ function LandingPage({ onIngresar }) {
           <img src="/milocal-logo.png" alt="MiLocal" style={{ height: 40, width: "auto" }}/>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button onClick={onIngresar} className="btn-ghost" style={{ background: "transparent", border: "none", color: C.ink, fontWeight: 500, fontSize: 14.5, cursor: "pointer", padding: "10px 16px", borderRadius: 6, fontFamily: font }}>Iniciar sesión</button>
-            <button onClick={onIngresar} className="btn-primary" style={{ background: C.purple, color: "#fff", border: "none", borderRadius: 4, fontWeight: 600, fontSize: 14.5, cursor: "pointer", padding: "11px 20px", fontFamily: font }}>Empezar gratis</button>
+            <button onClick={onEmpezar} className="btn-primary" style={{ background: C.purple, color: "#fff", border: "none", borderRadius: 4, fontWeight: 600, fontSize: 14.5, cursor: "pointer", padding: "11px 20px", fontFamily: font }}>Empezar gratis</button>
           </div>
         </div>
       </nav>
@@ -7470,7 +7473,7 @@ function LandingPage({ onIngresar }) {
               MiLocal reemplaza el cuaderno, la calculadora y las tres planillas de Excel. Cargás productos, cobrás, facturás con ARCA en un clic y controlás el stock — todo desde un mismo lugar.
             </p>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <button onClick={onIngresar} className="btn-primary" style={{ background: C.purple, color: "#fff", border: "none", borderRadius: 4, fontWeight: 600, fontSize: 16, cursor: "pointer", padding: "14px 28px", fontFamily: font }}>¡Empezar gratis!</button>
+              <button onClick={onEmpezar} className="btn-primary" style={{ background: C.purple, color: "#fff", border: "none", borderRadius: 4, fontWeight: 600, fontSize: 16, cursor: "pointer", padding: "14px 28px", fontFamily: font }}>¡Empezar gratis!</button>
               <a href={`https://wa.me/${WHATSAPP_NUMERO}`} target="_blank" rel="noreferrer" style={{ background: "transparent", color: C.ink, border: `1.5px solid ${C.ink}`, borderRadius: 4, fontWeight: 600, fontSize: 16, cursor: "pointer", padding: "12.5px 24px", textDecoration: "none", display: "inline-flex", alignItems: "center", fontFamily: font }}>Hablar por WhatsApp</a>
             </div>
             <div style={{ display: "flex", gap: 22, marginTop: 34, fontSize: 13.5, color: C.mut, flexWrap: "wrap" }}>
@@ -7612,7 +7615,7 @@ function LandingPage({ onIngresar }) {
               </div>
             ))}
           </div>
-          <button onClick={onIngresar} className="btn-primary" style={{ width: "100%", background: C.purple, color: "#fff", border: "none", borderRadius: 4, fontWeight: 600, fontSize: 16, cursor: "pointer", padding: "15px", fontFamily: font }}>¡Empezar ahora!</button>
+          <button onClick={onEmpezar} className="btn-primary" style={{ width: "100%", background: C.purple, color: "#fff", border: "none", borderRadius: 4, fontWeight: 600, fontSize: 16, cursor: "pointer", padding: "15px", fontFamily: font }}>¡Empezar ahora!</button>
         </div>
       </section>
 
@@ -7692,7 +7695,7 @@ function LandingPage({ onIngresar }) {
             Cada venta mal cargada, cada producto que se te pasa. Empezá hoy y no vuelvas a preguntarte "¿cuánto vendí ayer?".
           </p>
           <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
-            <button onClick={onIngresar} className="btn-primary" style={{ background: C.purple, color: "#fff", border: "none", borderRadius: 4, fontWeight: 600, fontSize: 17, cursor: "pointer", padding: "16px 34px", fontFamily: font }}>¡Empezar gratis!</button>
+            <button onClick={onEmpezar} className="btn-primary" style={{ background: C.purple, color: "#fff", border: "none", borderRadius: 4, fontWeight: 600, fontSize: 17, cursor: "pointer", padding: "16px 34px", fontFamily: font }}>¡Empezar gratis!</button>
             <a href={`https://wa.me/${WHATSAPP_NUMERO}`} target="_blank" rel="noreferrer" style={{ background: "transparent", color: "#fff", border: "1.5px solid #fff", borderRadius: 4, fontWeight: 600, fontSize: 17, cursor: "pointer", padding: "14.5px 30px", textDecoration: "none", display: "inline-flex", alignItems: "center", fontFamily: font }}>WhatsApp</a>
           </div>
         </div>
@@ -7715,7 +7718,12 @@ function LandingPage({ onIngresar }) {
 // LOGIN / REGISTER SCREEN
 // ══════════════════════════════════════════════════════════
 function LoginScreen({ onLogin, onVolver }) {
-  const [modo, setModo] = useState(() => leerRefGuardado() ? "register" : "login"); // login | register | confirmar | recuperar | recuperar_enviado
+  // Abre en "Crear cuenta" si vino con link de invitación o desde un botón de prueba gratis (/login?modo=registro)
+  const [modo, setModo] = useState(() => {
+    if (leerRefGuardado()) return "register";
+    try { if (new URLSearchParams(window.location.search).get("modo") === "registro") return "register"; } catch (_) {}
+    return "login";
+  }); // login | register | confirmar | recuperar | recuperar_enviado
   const [invitador, setInvitador] = useState("");
   useEffect(() => {
     const cod = leerRefGuardado();
@@ -9685,6 +9693,7 @@ function abrirCancelacionWhatsApp(nombreNegocio) {
   const msg = encodeURIComponent(
     `Hola, soy ${nombreNegocio} y quiero cancelar mi suscripción de MiLocal.`
   );
+  track("Contact", { method: "whatsapp", page: window.location.pathname });
   window.open(`https://wa.me/${WHATSAPP_SOPORTE}?text=${msg}`, "_blank");
 }
 
@@ -10168,8 +10177,9 @@ export default function App() {
 
   // Helper para navegar y actualizar la URL sin recargar
   const navegar = (dest) => {
-    const url = dest === "home" ? "/home" : dest === "login" ? "/login" : dest === "admin" ? "/admin" : "/app";
-    if (window.location.pathname !== url) {
+    const url = dest === "home" ? "/home" : dest === "login" ? "/login" : dest === "registro" ? "/login?modo=registro" : dest === "admin" ? "/admin" : "/app";
+    if (dest === "registro") dest = "login";
+    if (window.location.pathname + window.location.search !== url) {
       window.history.pushState({}, "", url);
     }
     setRoute(dest);
@@ -10276,6 +10286,8 @@ export default function App() {
           negocio = neg;
           await _sb.from("caja").insert({ negocio_id: neg.id, abierta: false, monto: 0 });
           await _sb.from("miembros").insert({ negocio_id: neg.id, user_id: userId, rol: "dueno", permisos: ["*"] });
+          // Medición: primer ingreso de una cuenta nueva (alta con confirmación por mail) → StartTrial
+          await registrarAlta({ supabase: _sb, funcUrl: `${SB_URL}/functions/v1`, negocioId: neg.id, userId, accessToken: token.access_token });
         } else {
           // Respetamos la última sucursal elegida, si sigue siendo accesible
           const guardado = localStorage.getItem("milocal_sucursal");
@@ -10637,7 +10649,7 @@ export default function App() {
   if (!token) {
     if (route === "login") return <LoginScreen onLogin={handleLogin} onVolver={() => navegar("home")} />;
     // Cualquier otra ruta sin login → landing
-    return <LandingPage onIngresar={() => navegar("login")} />;
+    return <LandingPage onIngresar={() => navegar("login")} onEmpezar={() => navegar("registro")} />;
   }
 
   // Panel de administración (solo vos podés entrar — se valida el email en el backend)
