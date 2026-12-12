@@ -144,13 +144,29 @@ const sb = {
   },
 
   async get(table, order = "created_at") {
-    const { data, error } = await _sb.from(table).select("*").eq("negocio_id", this._negocioId).order(order, { ascending: order === "nombre" });
+    // Supabase devuelve como máximo 1000 filas por pedido: se traen todas de a páginas
+    // (antes, con más de 1000 productos, los últimos por nombre "desaparecían" de la lista)
+    const PASO = 1000;
+    let data = [], error = null;
+    for (let desde = 0; ; desde += PASO) {
+      const r = await _sb.from(table).select("*").eq("negocio_id", this._negocioId)
+        .order(order, { ascending: order === "nombre" }).order("id", { ascending: true })
+        .range(desde, desde + PASO - 1);
+      if (r.error) { error = r.error; break; }
+      data = data.concat(r.data || []);
+      if (!r.data || r.data.length < PASO) break;
+    }
     if (error) {
       console.error(`get ${table} (order=${order}):`, error);
       // Reintento sin ordenar — nunca perder datos por un problema de orden
-      const retry = await _sb.from(table).select("*").eq("negocio_id", this._negocioId);
-      if (retry.error) { console.error(`get ${table} (retry):`, retry.error); return []; }
-      return retry.data || [];
+      let todo = [];
+      for (let desde = 0; ; desde += PASO) {
+        const retry = await _sb.from(table).select("*").eq("negocio_id", this._negocioId).range(desde, desde + PASO - 1);
+        if (retry.error) { console.error(`get ${table} (retry):`, retry.error); return todo; }
+        todo = todo.concat(retry.data || []);
+        if (!retry.data || retry.data.length < PASO) break;
+      }
+      return todo;
     }
     return data || [];
   },
