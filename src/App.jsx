@@ -4003,6 +4003,7 @@ const armarEjemplos = (rubro) => {
     ...(talles ? { talles, stockPorTalle: Object.fromEntries(talles.map((t, k) => [t, 3 + k])), stock: 0 } : { stock: 12 }),
   }));
 };
+const TN_INSTALACIONES_ABIERTAS = false; // ← volver a true cuando Tiendanube habilite la app
 const waAyuda = () => `https://wa.me/${WHATSAPP_SOPORTE}?text=${encodeURIComponent("Hola! Me registré en MiLocal y quiero ayuda para cargar mis productos.")}`;
 
 function CargaInicial({ rubro, onUnoPorUno, onExcel, onEjemplos }) {
@@ -4017,7 +4018,8 @@ function CargaInicial({ rubro, onUnoPorUno, onExcel, onEjemplos }) {
   const ops = [
     ["1", "Uno por uno", "El más rápido para empezar: nombre, precio y stock.", onUnoPorUno],
     ["X", "Desde un Excel", "Subís tu planilla y se cargan todos juntos.", onExcel],
-    ["T", tnCargando ? "Abriendo Tiendanube…" : "Desde Tiendanube", "Traemos tus productos con fotos y stock.", conectarTN],
+    // Tiendanube no está aceptando instalaciones nuevas de la app por ahora: lo mostramos como "próximamente"
+    ...(TN_INSTALACIONES_ABIERTAS ? [["T", tnCargando ? "Abriendo Tiendanube…" : "Desde Tiendanube", "Traemos tus productos con fotos y stock.", conectarTN]] : []),
     ["E", "Probar con ejemplos de mi rubro", "Cargamos unos productos de muestra para que pruebes vender. Después los borrás.", onEjemplos],
   ];
   return (
@@ -4034,6 +4036,7 @@ function CargaInicial({ rubro, onUnoPorUno, onExcel, onEjemplos }) {
         ))}
       </div>
       {tnError && <p style={{ color: "#b91c1c", fontSize: 13, margin: "10px 0 0" }}>{tnError}</p>}
+      {!TN_INSTALACIONES_ABIERTAS && <p style={{ color: "#6b6680", fontSize: 13, margin: "10px 0 0" }}>¿Vendés en Tiendanube? La conexión vuelve muy pronto. Mientras tanto exportá tus productos desde Tiendanube a Excel y subilos con "Desde un Excel".</p>}
       <a href={waAyuda()} target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", marginTop: 16, padding: "13px", borderRadius: 12, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#15803d", fontWeight: 700, fontSize: 14, textDecoration: "none" }}>
         ¿Tenés tus productos en una lista o Excel? Mandánosla por WhatsApp y te los cargamos
       </a>
@@ -6375,7 +6378,9 @@ function TiendanubeCard({ esDueno, onRecargar }) {
           <p style={{ margin:"0 0 14px", fontSize:13, color:"#666", lineHeight:1.55 }}>
             Conectá tu tienda online y el stock queda igual en los dos lados: cuando vendés en el local se descuenta en la web, y cuando entra un pedido web se descuenta acá y aparece en tu Historial de Ventas.
           </p>
-          {esDueno ? (
+          {!TN_INSTALACIONES_ABIERTAS ? (
+            <p style={{ margin:0, fontSize:13, color:"#92400e", background:"#fffbeb", border:"1px solid #fde68a", borderRadius:10, padding:"10px 12px", lineHeight:1.5 }}>Por ahora Tiendanube no está habilitando conexiones nuevas. Lo estamos resolviendo con ellos y te avisamos apenas vuelva. Mientras tanto podés subir tus productos con Excel.</p>
+          ) : esDueno ? (
             <button disabled={ocupado === "conectar"} onClick={conectar} style={{ ...G.btn("dark"), background:TN_AZUL }}>
               {ocupado === "conectar" ? "Abriendo Tiendanube…" : "Conectar Tiendanube"}
             </button>
@@ -6733,7 +6738,7 @@ function PrimerosPasos({ ctx }) {
     { k: "venta", t: "Hacé tu primera venta", d: "Probá cobrar una, después la podés anular.", hecho: hayVenta, b: "Vender", ir: () => setPage("venta") },
     { k: "caja", t: "Cerrá la caja del día", d: "Ves cuánto entró en efectivo, tarjeta y transferencia.", hecho: cajaCerrada, b: "Ir a la caja", ir: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
     { k: "equipo", t: "Sumá a tu equipo", d: "Tus empleados venden con su propio usuario.", hecho: extra.equipo === true, b: "Invitar", ir: () => setPage("equipo") },
-    { k: "tn", t: "Conectá Tiendanube", d: "Opcional: stock y ventas web sincronizados.", hecho: extra.tn === true, opcional: true, b: "Conectar", ir: () => setPage("config") },
+    ...(TN_INSTALACIONES_ABIERTAS || extra.tn ? [{ k: "tn", t: "Conectá Tiendanube", d: "Opcional: stock y ventas web sincronizados.", hecho: extra.tn === true, opcional: true, b: "Conectar", ir: () => setPage("config") }] : []),
     { k: "arca", t: "Activá la factura electrónica", d: "Opcional: factura con CAE de ARCA al cobrar.", hecho: !!config.facturacionActiva, opcional: true, b: "Activar", ir: () => irAFacturacion(setPage) },
   ];
   const obligatorios = pasos.filter(p => !p.opcional);
