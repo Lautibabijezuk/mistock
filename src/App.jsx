@@ -254,6 +254,7 @@ const dbToConfig = n => ({
   pagoManual: !!n.pago_manual,
   onboardingCompleto: n.onboarding_completo !== false,
   onboardingIntegraciones: n.onboarding_integraciones || null,
+  premioPasosAt: n.premio_pasos_at || null,
 });
 const configToDb = c => ({
   nombre: c.nombre, moneda: c.moneda, dueno: c.dueno, rubro: c.rubro,
@@ -2794,7 +2795,8 @@ function DashboardPage({ ctx }) {
         {caja.abierta && <button style={G.btn("outline")} onClick={() => setShowCerrar(true)}><Lock size={14}/> Cerrar Caja</button>}
       </div>
       <CajaBanner caja={caja} onAbrir={() => setShowCaja(true)} />
-      <PendientesIntegraciones config={config} setPage={setPage} esDueno={(ctx.miRol || "dueno") === "dueno"} />
+      {(ctx.miRol || "dueno") === "dueno" && <PrimerosPasos ctx={ctx} />}
+      {(config.subscriptionStatus || "trial") !== "trial" && <PendientesIntegraciones config={config} setPage={setPage} esDueno={(ctx.miRol || "dueno") === "dueno"} />}
       {stockBajoCount > 0 && (
         <div style={{ background:"#fffbeb", border:"1px solid #fde68a", borderRadius:10, padding:"10px 16px", marginBottom:16, display:"flex", justifyContent:"space-between", alignItems:"center", fontSize:13 }}>
           <span style={{ display:"flex", alignItems:"center", gap:8, color:"#92400e" }}>
@@ -3304,6 +3306,11 @@ function VentaPage({ ctx }) {
         <button style={G.btn("outline")} onClick={() => setShowCambio(true)}><RefreshCw size={14}/> Cambio</button>
       </div>
       <CajaBanner caja={caja} onAbrir={() => setShowCaja(true)} />
+      {products.length > 0 && !sales.some(v => !v.anulada) && (
+        <div style={{ background:"#f5f0ff", border:"1px solid #e4d4ff", borderRadius:12, padding:"12px 16px", marginBottom:16, fontSize:14, lineHeight:1.5 }}>
+          <b>Tu primera venta en 3 pasos:</b> 1) tocá un producto de la lista para sumarlo al carrito · 2) elegí cómo te paga (efectivo, transferencia, tarjeta) · 3) tocá <b>Cobrar</b>. Si es de prueba, después la anulás desde Historial.
+        </div>
+      )}
       <div className="venta-grid" style={{ display:"flex", gap:24, alignItems:"stretch" }}>
         <div style={{ flex:"1.3 1 0%", minWidth:0 }}>
           {/* Barra de búsqueda + botón de escanear */}
@@ -3380,7 +3387,7 @@ function VentaPage({ ctx }) {
           )}
 
           {products.length === 0 && (
-            <Empty icon={<Package size={36}/>} text="No hay productos cargados" btnText="Ir a Inventario" onBtn={() => ctx.setPage("inventario")} />
+            <Empty icon={<Package size={36}/>} text="Primero cargá tus productos (o probá con ejemplos de tu rubro)" btnText="Cargar productos" onBtn={() => ctx.setPage("inventario")} />
           )}
         </div>
         <div className="venta-carrito-panel" style={{ ...G.card({ padding:20 }), position:"sticky", top:20, display:"flex", flexDirection:"column", flex:"1 1 0%", minWidth:0 }}>
@@ -3968,6 +3975,72 @@ function exportarVentas(sales, config) {
   XLSX.writeFile(wb, `ventas_${config.nombre.replace(/\s+/g,"_")}_${todayStr()}.xlsx`);
 }
 
+// ═══════════════════════════════════════════════════════════
+// CARGA INICIAL — lo primero que ve una cuenta nueva con el inventario vacío.
+// (Antes veían "No hay productos aún" y la mayoría se iba sin volver.)
+// ═══════════════════════════════════════════════════════════
+const EJEMPLOS_POR_RUBRO = {
+  ropa: { talles: ["S","M","L"], items: [["Remera oversize","Remeras",19000,9500],["Jean mom","Jeans",52900,26000],["Buzo canguro","Buzos y Hoodies",41500,20000],["Camisa lino","Camisas",38000,18000],["Vestido corto","Vestidos",45000,21000],["Campera de jean","Camperas y Abrigos",68000,33000]] },
+  calzado: { talles: ["38","39","40","41","42"], items: [["Zapatilla urbana blanca","Zapatillas",89000,45000],["Sandalia de cuero","Sandalias",54000,26000],["Bota corta","Botas",120000,60000],["Ojota","Ojotas",12000,5000]] },
+  kiosco: { items: [["Coca-Cola 500 ml","Bebidas",1800,1100],["Alfajor triple","Golosinas",1500,900],["Agua sin gas 500 ml","Bebidas",1200,700],["Chicle menta","Golosinas",600,300],["Papas fritas 80 g","Snacks",2200,1300],["Galletitas dulces","Galletitas",1900,1100]] },
+  ferreteria: { items: [["Martillo carpintero","Herramientas",15000,8000],["Destornillador Phillips","Herramientas",4500,2200],["Cinta métrica 5 m","Medición",6800,3500],["Tornillos 6x40 (x100)","Tornillería",5200,2600],["Pintura látex 4 L","Pinturas",28000,16000],["Cinta aisladora","Electricidad",1500,700]] },
+  general: { items: [["Producto de ejemplo 1","General",5000,2500],["Producto de ejemplo 2","General",8000,4000],["Producto de ejemplo 3","General",12000,6000],["Producto de ejemplo 4","General",3500,1700]] },
+};
+const ejemplosDelRubro = (rubro = "") => {
+  const r = rubro.toLowerCase();
+  if (r.includes("ropa")) return EJEMPLOS_POR_RUBRO.ropa;
+  if (r.includes("calzado")) return EJEMPLOS_POR_RUBRO.calzado;
+  if (r.includes("kiosko") || r.includes("almac") || r.includes("super") || r.includes("bebidas")) return EJEMPLOS_POR_RUBRO.kiosco;
+  if (r.includes("ferreter")) return EJEMPLOS_POR_RUBRO.ferreteria;
+  return EJEMPLOS_POR_RUBRO.general;
+};
+const esEjemplo = p => (p.sku || "").startsWith("EJEMPLO-");
+const armarEjemplos = (rubro) => {
+  const { talles, items } = ejemplosDelRubro(rubro);
+  return items.map(([nombre, categoria, precio, costo], i) => ({
+    id: uid(), nombre, categoria, precio, costo, sku: `EJEMPLO-${i + 1}`,
+    descripcion: "Producto de ejemplo: borralo cuando cargues los tuyos.",
+    ...(talles ? { talles, stockPorTalle: Object.fromEntries(talles.map((t, k) => [t, 3 + k])), stock: 0 } : { stock: 12 }),
+  }));
+};
+const waAyuda = () => `https://wa.me/${WHATSAPP_SOPORTE}?text=${encodeURIComponent("Hola! Me registré en MiLocal y quiero ayuda para cargar mis productos.")}`;
+
+function CargaInicial({ rubro, onUnoPorUno, onExcel, onEjemplos }) {
+  const [tnCargando, setTnCargando] = useState(false);
+  const [tnError, setTnError] = useState("");
+  const conectarTN = async () => {
+    setTnCargando(true); setTnError("");
+    const r = await llamarTN({ accion: "iniciar_conexion" });
+    if (r.httpOk && r.ok && r.url) { window.location.href = r.url; return; }
+    setTnCargando(false); setTnError(r.error || "No se pudo abrir Tiendanube. Probá de nuevo en un rato.");
+  };
+  const ops = [
+    ["1", "Uno por uno", "El más rápido para empezar: nombre, precio y stock.", onUnoPorUno],
+    ["X", "Desde un Excel", "Subís tu planilla y se cargan todos juntos.", onExcel],
+    ["T", tnCargando ? "Abriendo Tiendanube…" : "Desde Tiendanube", "Traemos tus productos con fotos y stock.", conectarTN],
+    ["E", "Probar con ejemplos de mi rubro", "Cargamos unos productos de muestra para que pruebes vender. Después los borrás.", onEjemplos],
+  ];
+  return (
+    <div style={{ maxWidth: 680, margin: "8px auto 0", textAlign: "left" }}>
+      <h2 style={{ fontSize: 24, fontWeight: 800, margin: "0 0 6px", letterSpacing: "-0.5px" }}>¿Cómo querés cargar tus productos?</h2>
+      <p style={{ margin: "0 0 16px", color: "#666", fontSize: 14.5 }}>Elegí uno para arrancar. Después podés sumar más de cualquier forma.</p>
+      <div style={{ display: "grid", gap: 10 }}>
+        {ops.map(([ic, t, sub, fn]) => (
+          <button key={ic} onClick={fn} disabled={ic === "T" && tnCargando}
+            style={{ display: "flex", gap: 14, alignItems: "center", textAlign: "left", background: "#fff", border: "1.5px solid #e7e3ef", borderRadius: 14, padding: "14px 16px", cursor: "pointer", minHeight: 64, font: "inherit", color: "inherit" }}>
+            <span style={{ flex: "none", width: 40, height: 40, borderRadius: 10, background: "#f1eafe", color: "#9238FF", fontWeight: 800, display: "grid", placeItems: "center" }}>{ic}</span>
+            <span><b style={{ fontSize: 15 }}>{t}</b><span style={{ display: "block", color: "#6b6680", fontSize: 13 }}>{sub}</span></span>
+          </button>
+        ))}
+      </div>
+      {tnError && <p style={{ color: "#b91c1c", fontSize: 13, margin: "10px 0 0" }}>{tnError}</p>}
+      <a href={waAyuda()} target="_blank" rel="noreferrer" style={{ display: "block", textAlign: "center", marginTop: 16, padding: "13px", borderRadius: 12, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#15803d", fontWeight: 700, fontSize: 14, textDecoration: "none" }}>
+        ¿Tenés tus productos en una lista o Excel? Mandánosla por WhatsApp y te los cargamos
+      </a>
+    </div>
+  );
+}
+
 function InventarioPage({ ctx }) {
   const { config, products, setProducts, tnVinculados } = ctx;
   const [publicando, setPublicando] = useState(null);   // producto a publicar (confirmación)
@@ -4133,8 +4206,17 @@ function InventarioPage({ ctx }) {
         <select style={G.inp({ width:170 })} value={filterStock} onChange={e => setFilterStock(e.target.value)}>{["Todos","En stock","Stock bajo","Sin stock"].map(o => <option key={o}>{o}</option>)}</select>
       </div>
       <div>
-        {filtered.length === 0
-          ? <Empty text={products.length===0?"No hay productos aún":"No se encontraron productos"} btnText="Agregar primer producto" onBtn={() => setShowModal(true)} />
+        {products.some(esEjemplo) && (
+          <div style={{ display:"flex", flexWrap:"wrap", gap:10, alignItems:"center", justifyContent:"space-between", background:"#f5f0ff", border:"1px solid #e4d4ff", borderRadius:12, padding:"12px 14px", marginBottom:14, fontSize:14 }}>
+            <span>Tenés <b>{products.filter(esEjemplo).length} productos de ejemplo</b>. Probá hacer una venta con ellos y borralos cuando cargues los tuyos.</span>
+            <button style={G.btn("outline")} onClick={async () => { const ej = products.filter(esEjemplo); setProducts(prev => prev.filter(p => !esEjemplo(p))); for (const p of ej) await ctx.deleteProduct(p.id); }}>Borrar ejemplos</button>
+          </div>
+        )}
+        {products.length === 0
+          ? <CargaInicial rubro={config.rubro} onUnoPorUno={() => setShowModal(true)} onExcel={() => setShowImport(true)}
+              onEjemplos={async () => { const ej = armarEjemplos(config.rubro); setProducts(prev => [...prev, ...ej]); await ctx.saveProducts(ej); }} />
+          : filtered.length === 0
+          ? <Empty text="No se encontraron productos" btnText="Agregar producto" onBtn={() => setShowModal(true)} />
           : <div className="inventario-grid" style={{ display:"grid", gridTemplateColumns:"repeat(4, 1fr)", gap:16 }}>
             {filtered.map(p => {
               const esModa = RUBROS_CON_TALLES.includes(config.rubro);
@@ -6417,8 +6499,9 @@ function OnboardingIntegraciones({ config, onTerminar }) {
   const guardarPaso = (p) => { try { localStorage.setItem(ONB_KEY, p); } catch { /* sin storage */ } };
   const inicial = () => {
     const p = leerPaso();
-    if (sb._tnRetorno) return "fuente"; // volvimos de autorizar en Tiendanube
-    return ["arca", "tn", "fuente"].includes(p) ? p : "arca";
+    // ARCA y Tiendanube ya no se piden en el registro: pasan a "Primeros pasos" dentro de la app
+    // (1 de cada 5 cuentas nuevas abandonaba en esos pasos). Solo queda "¿cómo nos conociste?".
+    return "fuente";
   };
   const [paso, setPasoState] = useState(inicial);
   const [arcaAbierta, setArcaAbierta] = useState(false);
@@ -6468,7 +6551,7 @@ function OnboardingIntegraciones({ config, onTerminar }) {
 
   const C = { ink: "#0a0a0a", body: "#4b5563", mut: "#6b7280", line: "#e5e7eb", purple: "#9238FF", purpleDark: "#7a1de6", purpleSoft: "#f4ecff", tn: "#2c3e91", tnSoft: "#e8ecff" };
   const font = "'DM Sans', system-ui, -apple-system, sans-serif";
-  const numPaso = { arca: 3, tn: 4, fuente: 5 }[paso] || 5;
+  const numPaso = { arca: 3, tn: 3, fuente: 3 }[paso] || 3;
   const titulo = { arca: "Facturación electrónica", tn: "Tienda online", fuente: "¿Cómo nos conociste?" }[paso];
   const btnPrim = (bg) => ({ padding: "14px 36px", background: bg, color: "#fff", border: "none", borderRadius: 6, fontSize: 15, fontWeight: 600, cursor: "pointer", minHeight: 48, fontFamily: font });
   const btnLink = { padding: "10px 14px", background: "transparent", color: C.body, border: "none", fontSize: 14, fontWeight: 600, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3, minHeight: 44, fontFamily: font };
@@ -6496,11 +6579,11 @@ function OnboardingIntegraciones({ config, onTerminar }) {
       <div style={{ background: "#f9fafb", borderBottom: `1px solid ${C.line}`, padding: "16px 24px" }}>
         <div style={{ maxWidth: 720, margin: "0 auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 10 }}>
-            <span style={{ fontWeight: 700, color: C.purpleDark }}>Paso {numPaso} de 5</span>
+            <span style={{ fontWeight: 700, color: C.purpleDark }}>Paso {numPaso} de 3</span>
             <span style={{ color: C.mut }}>{titulo}</span>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>
-            {[1, 2, 3, 4, 5].map(n => <div key={n} style={{ height: 4, borderRadius: 2, background: n <= numPaso ? C.purple : C.line }}/>)}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+            {[1, 2, 3].map(n => <div key={n} style={{ height: 4, borderRadius: 2, background: n <= numPaso ? C.purple : C.line }}/>)}
           </div>
         </div>
       </div>
@@ -6597,7 +6680,7 @@ function OnboardingIntegraciones({ config, onTerminar }) {
         </div>
       </div>
 
-      {paso !== "arca" && (
+      {paso === "tn" && (
         <div style={{ borderTop: `1px solid ${C.line}`, padding: "14px 24px" }}>
           <button onClick={() => setPaso(paso === "fuente" ? "tn" : "arca")} style={{ padding: "10px 18px", background: "transparent", color: C.ink, border: `1.5px solid ${C.line}`, borderRadius: 6, fontSize: 14, fontWeight: 500, cursor: "pointer", minHeight: 44, fontFamily: font }}>← Atrás</button>
         </div>
@@ -6612,6 +6695,80 @@ const irAFacturacion = (setPage) => {
   setPage("config");
   setTimeout(() => document.getElementById("card-facturacion")?.scrollIntoView({ behavior: "smooth", block: "start" }), 350);
 };
+
+// ═══════════════════════════════════════════════════════════
+// PRIMEROS PASOS — checklist en el inicio para cuentas nuevas.
+// Producto + venta = +7 días de prueba de regalo (RPC reclamar_premio_primeros_pasos).
+// ═══════════════════════════════════════════════════════════
+function PrimerosPasos({ ctx }) {
+  const { config, setConfig, products, sales, setPage } = ctx;
+  const integ = config.onboardingIntegraciones || {};
+  const [extra, setExtra] = useState({ equipo: null, tn: null });
+  const [premio, setPremio] = useState(null); // null | "ok" | "ya"
+  const [cerrado, setCerrado] = useState(() => { try { return localStorage.getItem("milocal_pasos_cerrado_" + sb._negocioId) === "1"; } catch { return false; } });
+  useEffect(() => {
+    if (!sb._negocioId) return;
+    Promise.all([
+      _sb.from("miembros").select("id", { count: "exact", head: true }).eq("negocio_id", sb._negocioId),
+      _sb.from("tn_vinculos").select("id", { count: "exact", head: true }).eq("negocio_id", sb._negocioId),
+    ]).then(([m, t]) => setExtra({ equipo: (m.count || 0) > 1, tn: (t.count || 0) > 0 })).catch(() => {});
+  }, []);
+  const hayProductos = products.some(p => !esEjemplo(p));
+  const hayVenta = sales.some(v => !v.anulada);
+  const cajaCerrada = !!integ.caja_cerrada;
+  const enPrueba = (config.subscriptionStatus || "trial") === "trial";
+  const yaPremiado = !!config.premioPasosAt || premio === "ok" || premio === "ya";
+
+  // Apenas tiene producto propio + venta, reclamamos el premio (una sola vez; el servidor lo valida)
+  useEffect(() => {
+    if (!enPrueba || config.premioPasosAt || premio || !hayProductos || !hayVenta) return;
+    _sb.rpc("reclamar_premio_primeros_pasos", { p_negocio: sb._negocioId }).then(({ data }) => {
+      if (data?.ok) { setPremio("ok"); setConfig(prev => ({ ...prev, trialEndsAt: data.trial_ends_at, premioPasosAt: new Date().toISOString() })); }
+      else if (data?.motivo === "ya_premiado") setPremio("ya");
+    }).catch(() => {});
+  }, [enPrueba, hayProductos, hayVenta, config.premioPasosAt, premio]);
+
+  const pasos = [
+    { k: "prod", t: "Cargá tus productos", hecho: hayProductos, b: "Cargar", ir: () => setPage("inventario") },
+    { k: "venta", t: "Hacé tu primera venta", d: "Probá cobrar una, después la podés anular.", hecho: hayVenta, b: "Vender", ir: () => setPage("venta") },
+    { k: "caja", t: "Cerrá la caja del día", d: "Ves cuánto entró en efectivo, tarjeta y transferencia.", hecho: cajaCerrada, b: "Ir a la caja", ir: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
+    { k: "equipo", t: "Sumá a tu equipo", d: "Tus empleados venden con su propio usuario.", hecho: extra.equipo === true, b: "Invitar", ir: () => setPage("equipo") },
+    { k: "tn", t: "Conectá Tiendanube", d: "Opcional: stock y ventas web sincronizados.", hecho: extra.tn === true, opcional: true, b: "Conectar", ir: () => setPage("config") },
+    { k: "arca", t: "Activá la factura electrónica", d: "Opcional: factura con CAE de ARCA al cobrar.", hecho: !!config.facturacionActiva, opcional: true, b: "Activar", ir: () => irAFacturacion(setPage) },
+  ];
+  const obligatorios = pasos.filter(p => !p.opcional);
+  const hechos = obligatorios.filter(p => p.hecho).length;
+  const siguiente = pasos.find(p => !p.hecho);
+  if (cerrado || (hechos === obligatorios.length && premio !== "ok")) return null;
+  return (
+    <div style={{ ...G.card({ marginBottom: 20, padding: "18px 20px" }), border: "1.5px solid #e4d4ff" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        <div>
+          <div style={{ fontWeight: 800, fontSize: 16 }}>Primeros pasos · {hechos} de {obligatorios.length}</div>
+          {enPrueba && !yaPremiado && <div style={{ fontSize: 13, color: "#7a1de6", marginTop: 3, fontWeight: 600 }}>Cargá un producto y hacé tu primera venta: te regalamos 7 días más de prueba.</div>}
+          {premio === "ok" && <div style={{ fontSize: 13, color: "#15803d", marginTop: 3, fontWeight: 700 }}>¡Listo! Sumamos 7 días más a tu prueba gratis.</div>}
+        </div>
+        <button onClick={() => { setCerrado(true); try { localStorage.setItem("milocal_pasos_cerrado_" + sb._negocioId, "1"); } catch { /* sin storage */ } }} aria-label="Ocultar" style={{ background: "none", border: "none", cursor: "pointer", color: "#9ca3af", fontSize: 16, minWidth: 32, minHeight: 32 }}>✕</button>
+      </div>
+      <div style={{ height: 6, background: "#f1eafe", borderRadius: 99, margin: "12px 0 14px", overflow: "hidden" }}>
+        <div style={{ height: "100%", width: `${(hechos / obligatorios.length) * 100}%`, background: "#9238FF", borderRadius: 99, transition: "width .3s" }} />
+      </div>
+      <div style={{ display: "grid", gap: 8 }}>
+        {pasos.map(p => (
+          <div key={p.k} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 10, background: p === siguiente ? "#faf7ff" : "transparent", border: p === siguiente ? "1px solid #e4d4ff" : "1px solid transparent" }}>
+            <span style={{ flex: "none", width: 24, height: 24, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, background: p.hecho ? "#9238FF" : "#fff", color: p.hecho ? "#fff" : "#c4b5fd", border: p.hecho ? "none" : "2px solid #ddd6fe" }}>{p.hecho ? "✓" : ""}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 14, color: p.hecho ? "#9ca3af" : "#111", textDecoration: p.hecho ? "line-through" : "none" }}>{p.t}</div>
+              {!p.hecho && p.d && <div style={{ fontSize: 12, color: "#6b7280", marginTop: 1 }}>{p.d}</div>}
+            </div>
+            {!p.hecho && <button onClick={p.ir} style={{ ...G.btn(p === siguiente ? "dark" : "outline"), ...(p === siguiente ? { background: "#9238FF" } : {}), whiteSpace: "nowrap" }}>{p.b}</button>}
+          </div>
+        ))}
+      </div>
+      <a href={waAyuda()} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: 12, fontSize: 13, color: "#15803d", fontWeight: 600, textDecoration: "none" }}>¿Te trabás? Escribinos por WhatsApp y te ayudamos →</a>
+    </div>
+  );
+}
 
 function PendientesIntegraciones({ config, setPage, esDueno = true }) {
   const integ = config.onboardingIntegraciones || {};
@@ -7150,9 +7307,9 @@ function OnboardingScreen({ onDone, initialNombre = "" }) {
       {step > 1 && (
         <div style={{ background: C.bgSoft, borderBottom: `1px solid ${C.line}`, padding: "16px 32px" }}>
           <div style={{ maxWidth: 680, margin: "0 auto", display: "flex", alignItems: "center", gap: 16 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: C.purple, minWidth: 76 }}>Paso {step - 1} de 5</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.purple, minWidth: 76 }}>Paso {step - 1} de 3</div>
             <div style={{ flex: 1, height: 4, background: C.line, borderRadius: 2, overflow: "hidden" }}>
-              <div style={{ height: "100%", width: `${((step - 1) / 5) * 100}%`, background: C.purple, borderRadius: 2, transition: "width .3s ease" }}/>
+              <div style={{ height: "100%", width: `${((step - 1) / 3) * 100}%`, background: C.purple, borderRadius: 2, transition: "width .3s ease" }}/>
             </div>
           </div>
         </div>
@@ -8310,6 +8467,51 @@ function SolicitudesFacturacionAdmin() {
   );
 }
 
+// Cuentas nuevas que se registraron y no cargaron nada: para escribirles por WhatsApp
+const waNumeroAR = (tel = "") => {
+  let d = String(tel).replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("549")) return d;
+  if (d.startsWith("54")) return "549" + d.slice(2);
+  if (d.startsWith("0")) d = d.slice(1);
+  return "549" + d;
+};
+function CuentasParaRescatar({ negocios }) {
+  const [contactadas, setContactadas] = useState(() => { try { return JSON.parse(localStorage.getItem("milocal_admin_rescate") || "{}"); } catch { return {}; } });
+  const ahora = Date.now();
+  const lista = negocios.filter(n => {
+    const horas = (ahora - new Date(n.created_at).getTime()) / 3600000;
+    return n.subscription_status === "trial" && horas >= 24 && horas <= 24 * 14 && (n.productos || 0) === 0 && (n.ventas || 0) === 0;
+  }).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  if (!lista.length) return null;
+  const marcar = id => { const nx = { ...contactadas, [id]: new Date().toISOString() }; setContactadas(nx); try { localStorage.setItem("milocal_admin_rescate", JSON.stringify(nx)); } catch { /* sin storage */ } };
+  const msg = n => `Hola! Soy Lautaro de MiLocal 👋 Vi que creaste la cuenta de ${n.nombre || "tu negocio"}. ¿Te ayudo a arrancar? Si tenés tus productos en un Excel o en una lista, mandámela por acá y te los cargo yo, así hoy mismo ya podés vender con el sistema.`;
+  return (
+    <div style={{ background:"#fff", border:"1.5px solid #e4d4ff", borderRadius:14, padding:"18px 20px", marginBottom:16 }}>
+      <div style={{ fontWeight:800, fontSize:16, marginBottom:3 }}>Cuentas para rescatar · {lista.length}</div>
+      <div style={{ fontSize:13, color:"#666", marginBottom:12 }}>Se registraron hace más de 24 h (últimas 2 semanas) y no cargaron ningún producto. Un mensaje hoy es lo que más las hace volver.</div>
+      <div style={{ display:"grid", gap:8 }}>
+        {lista.map(n => {
+          const dias = Math.floor((ahora - new Date(n.created_at).getTime()) / 86400000);
+          const num = waNumeroAR(n.telefono);
+          const ya = contactadas[n.id];
+          return (
+            <div key={n.id} style={{ display:"flex", alignItems:"center", gap:12, flexWrap:"wrap", border:"1px solid #eee", borderRadius:10, padding:"10px 12px", opacity: ya ? .6 : 1 }}>
+              <div style={{ flex:1, minWidth:180 }}>
+                <div style={{ fontWeight:700, fontSize:14 }}>{n.nombre || "Sin nombre"}</div>
+                <div style={{ fontSize:12, color:"#888" }}>{n.rubro || "Sin rubro"} · hace {dias} día{dias !== 1 ? "s" : ""}{n.telefono ? ` · ${n.telefono}` : " · sin teléfono"}{ya ? " · ya le escribiste" : ""}</div>
+              </div>
+              {num
+                ? <a href={`https://wa.me/${num}?text=${encodeURIComponent(msg(n))}`} target="_blank" rel="noreferrer" onClick={() => marcar(n.id)} style={{ background:"#16a34a", color:"#fff", borderRadius:9, padding:"9px 14px", fontWeight:700, fontSize:13, textDecoration:"none", whiteSpace:"nowrap" }}>Escribir por WhatsApp</a>
+                : <span style={{ fontSize:12, color:"#aaa" }}>Sin WhatsApp cargado</span>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function AdminPage({ onVolver }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -8645,6 +8847,7 @@ function AdminPage({ onVolver }) {
 
       {tabAdmin === "resumen" && (
       <>
+      <CuentasParaRescatar negocios={negocios} />
       {/* KPIs principales */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))", gap:14, marginBottom:14 }}>
         {[
@@ -10601,6 +10804,12 @@ export default function App() {
       fecha: c.fecha || null,
     }).eq("negocio_id", sb._negocioId);
     if (error) console.error("saveCaja:", error);
+    // Primeros pasos: la primera vez que cierra la caja lo dejamos marcado
+    if (!c.abierta && !(config.onboardingIntegraciones || {}).caja_cerrada) {
+      const integ = { ...(config.onboardingIntegraciones || {}), caja_cerrada: true };
+      setConfig(prev => ({ ...prev, onboardingIntegraciones: integ }));
+      _sb.from("negocios").update({ onboarding_integraciones: integ }).eq("id", sb._negocioId).then(({ error: e }) => { if (e) console.error("pasos caja:", e); });
+    }
   };
 
   // ── Guardar gasto en Supabase ────────────────────────────
